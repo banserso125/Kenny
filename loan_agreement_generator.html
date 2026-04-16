@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>借貸協議生成器</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f3f5f8;
+      --card: #ffffff;
+      --border: #d8dee8;
+      --text: #1f2a37;
+      --muted: #6b7280;
+      --primary: #2fac43;
+      --primary-hover: #249437;
+      --danger: #d92d20;
+      --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .page {
+      max-width: 1180px;
+      margin: 24px auto;
+      padding: 0 16px 32px;
+      display: grid;
+      grid-template-columns: 460px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 20px 22px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-header h1,
+    .panel-header h2 {
+      margin: 0;
+      font-size: 28px;
+      line-height: 1.2;
+    }
+
+    .panel-header p {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .panel-body {
+      padding: 20px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field.full { grid-column: 1 / -1; }
+
+    label {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    input,
+    textarea,
+    button {
+      font: inherit;
+    }
+
+    input,
+    textarea {
+      width: 100%;
+      border: 1px solid #cdd5df;
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+
+    input:focus,
+    textarea:focus {
+      border-color: #5b9bff;
+      box-shadow: 0 0 0 3px rgba(91, 155, 255, 0.16);
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .upload-box {
+      border: 1px dashed #aeb8c7;
+      border-radius: 12px;
+      padding: 14px;
+      background: #fafbfd;
+    }
+
+    .upload-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 16px;
+      cursor: pointer;
+      font-weight: 700;
+      transition: transform .05s ease, background .15s ease, opacity .15s ease;
+    }
+
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background: #eef2f7;
+      color: #243041;
+      border: 1px solid #d5dde7;
+    }
+
+    .status {
+      margin-top: 10px;
+      font-size: 13px;
+      line-height: 1.5;
+      min-height: 20px;
+      color: var(--muted);
+      white-space: pre-line;
+    }
+
+    .status.error { color: var(--danger); }
+    .status.success { color: #117a2d; }
+
+    .preview-wrap {
+      padding: 20px;
+      background: #eef2f7;
+    }
+
+    .preview-shell {
+      overflow: auto;
+      max-height: calc(100vh - 110px);
+      padding: 12px;
+      background: #dbe3ef;
+      border-radius: 14px;
+    }
+
+    .agreement-page {
+      width: 794px;
+      min-height: 1123px;
+      background: #fff;
+      margin: 0 auto;
+      color: #111;
+      padding: 58px 64px 70px;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
+      font-size: 18px;
+      line-height: 1.85;
+      position: relative;
+    }
+
+    .agreement-title {
+      text-align: center;
+      font-size: 30px;
+      font-weight: 700;
+      margin: 0 0 28px;
+      letter-spacing: 1px;
+    }
+
+    .paragraph { margin: 0 0 12px; }
+    .clause-title { font-weight: 700; }
+    .sign-space { height: 34px; }
+
+    .ocr-image-block {
+      margin: 18px 0 18px;
+      padding: 12px;
+      border: 1px solid #bfc7d4;
+      border-radius: 8px;
+      display: inline-block;
+      max-width: 100%;
+      page-break-inside: avoid;
+    }
+
+    .ocr-image-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .ocr-image {
+      max-width: 100%;
+      max-height: 240px;
+      display: block;
+      object-fit: contain;
+      border: 1px solid #dce2ea;
+    }
+
+    .divider {
+      height: 1px;
+      background: #e2e8f0;
+      margin: 16px 0;
+    }
+
+    .ocr-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .metric {
+      border: 1px solid #dbe2ec;
+      border-radius: 10px;
+      padding: 12px;
+      background: #fbfcfe;
+    }
+
+    .metric .k {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .metric .v {
+      font-size: 14px;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    @media (max-width: 1100px) {
+      .page {
+        grid-template-columns: 1fr;
+      }
+
+      .preview-shell {
+        max-height: none;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .form-grid,
+      .ocr-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .agreement-page {
+        width: 100%;
+        min-width: 794px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <section class="panel">
+      <div class="panel-header">
+        <h1>借貸協議生成器</h1>
+        <p>純前端版本。支援身份證圖片 resize、OCR 讀取香港身份證號碼、預覽及輸出 PDF。</p>
+      </div>
+      <div class="panel-body">
+        <div class="form-grid">
+          <div class="field full">
+            <label for="idImage">1. 上傳身份證圖片</label>
+            <div class="upload-box">
+              <input id="idImage" type="file" accept="image/*" />
+              <div class="hint">系統會先自動縮圖，再可選擇執行 OCR。建議上傳清晰、正面、無反光照片。</div>
+              <div class="upload-actions">
+                <button class="btn btn-secondary" id="resizeBtn" type="button">重新 Resize 圖片</button>
+                <button class="btn btn-secondary" id="ocrBtn" type="button">OCR 讀取身份證號碼</button>
+              </div>
+              <div class="status" id="ocrStatus"></div>
+            </div>
+          </div>
+
+          <div class="field full">
+            <label for="borrowerName">借方姓名</label>
+            <input id="borrowerName" type="text" placeholder="例如：CHAN TAI MAN" />
+          </div>
+
+          <div class="field full">
+            <label for="hkid">香港身份證號碼</label>
+            <input id="hkid" type="text" placeholder="例如：A123456(7)" />
+            <div class="hint">OCR 會嘗試自動填入，但建議人工再核對。</div>
+          </div>
+
+          <div class="field">
+            <label for="loanAmount">借款金額</label>
+            <input id="loanAmount" type="number" min="0" step="0.01" placeholder="例如：50000" />
+          </div>
+
+          <div class="field">
+            <label for="minRepayment">最低還款額</label>
+            <input id="minRepayment" type="number" min="0" step="0.01" placeholder="例如：5000" />
+          </div>
+
+          <div class="field">
+            <label for="agreementDate">協議日期</label>
+            <input id="agreementDate" type="date" />
+          </div>
+
+          <div class="field">
+            <label for="loanDate">借款日期</label>
+            <input id="loanDate" type="date" />
+          </div>
+
+          <div class="field">
+            <label for="receiptDate">收款確認日期</label>
+            <input id="receiptDate" type="date" />
+          </div>
+
+          <div class="field">
+            <label for="repaymentDay">每月還款日</label>
+            <input id="repaymentDay" type="number" min="1" max="31" step="1" placeholder="1 - 31" />
+          </div>
+
+          <div class="field full">
+            <button class="btn btn-primary" id="downloadPdfBtn" type="button">儲存為 PDF</button>
+            <div class="status" id="pdfStatus"></div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="ocr-grid">
+          <div class="metric">
+            <div class="k">Resize 後尺寸</div>
+            <div class="v" id="imgSizeMetric">未上載</div>
+          </div>
+          <div class="metric">
+            <div class="k">OCR 結果</div>
+            <div class="v" id="ocrMetric">未執行</div>
+          </div>
+          <div class="metric">
+            <div class="k">PDF 收款金額</div>
+            <div class="v" id="receiptMetric">-</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>文件預覽</h2>
+        <p>以下內容按你上載嘅借貸協議 template 結構生成，並會將身份證圖片放於身份證號碼下方、協議條款上方。fileciteturn0file0</p>
+      </div>
+      <div class="preview-wrap">
+        <div class="preview-shell">
+          <div class="agreement-page" id="agreementPage">
+            <h1 class="agreement-title">借 貸 協 議</h1>
+
+            <p class="paragraph" id="agreementIntro"></p>
+            <p class="paragraph" id="lenderLine"></p>
+            <p class="paragraph" id="borrowerLine"></p>
+            <p class="paragraph" id="hkidLine"></p>
+
+            <div class="ocr-image-block" id="idImageBlock" style="display:none;">
+              <div class="ocr-image-title">香港身份證圖片</div>
+              <img id="idImagePreview" class="ocr-image" alt="身份證圖片預覽" />
+            </div>
+
+            <p class="paragraph clause-title">協議條款：</p>
+            <p class="paragraph" id="clause1"></p>
+            <p class="paragraph" id="clause2"></p>
+            <p class="paragraph" id="clause3"></p>
+            <p class="paragraph" id="clause4"></p>
+            <p class="paragraph" id="clause5"></p>
+            <p class="paragraph" id="clause6"></p>
+
+            <div class="sign-space"></div>
+            <p class="paragraph clause-title">簽署部分：</p>
+            <p class="paragraph">甲方 (貸方) 簽署：_________________________</p>
+            <p class="paragraph">(代表姓名：_____________________)</p>
+            <p class="paragraph">乙方 (借方) 簽署：_________________________</p>
+            <p class="paragraph" id="signatureDateLine"></p>
+
+            <div class="sign-space"></div>
+            <p class="paragraph clause-title">收款確認 (Acknowledgement of Receipt)：</p>
+            <p class="paragraph" id="receiptText"></p>
+            <p class="paragraph">乙方簽署：______________________________</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <canvas id="workCanvas" style="display:none;"></canvas>
+
+  <script>
+    const LENDER_NAME = 'P-tech International Limited';
+    const DEFAULT_FILE_NAME = '借貸協議';
+    const MAX_IMAGE_WIDTH = 1200;
+    const JPEG_QUALITY = 0.86;
+
+    const el = {
+      idImage: document.getElementById('idImage'),
+      resizeBtn: document.getElementById('resizeBtn'),
+      ocrBtn: document.getElementById('ocrBtn'),
+      borrowerName: document.getElementById('borrowerName'),
+      hkid: document.getElementById('hkid'),
+      loanAmount: document.getElementById('loanAmount'),
+      minRepayment: document.getElementById('minRepayment'),
+      agreementDate: document.getElementById('agreementDate'),
+      loanDate: document.getElementById('loanDate'),
+      receiptDate: document.getElementById('receiptDate'),
+      repaymentDay: document.getElementById('repaymentDay'),
+      downloadPdfBtn: document.getElementById('downloadPdfBtn'),
+      ocrStatus: document.getElementById('ocrStatus'),
+      pdfStatus: document.getElementById('pdfStatus'),
+      imgSizeMetric: document.getElementById('imgSizeMetric'),
+      ocrMetric: document.getElementById('ocrMetric'),
+      receiptMetric: document.getElementById('receiptMetric'),
+      agreementIntro: document.getElementById('agreementIntro'),
+      lenderLine: document.getElementById('lenderLine'),
+      borrowerLine: document.getElementById('borrowerLine'),
+      hkidLine: document.getElementById('hkidLine'),
+      clause1: document.getElementById('clause1'),
+      clause2: document.getElementById('clause2'),
+      clause3: document.getElementById('clause3'),
+      clause4: document.getElementById('clause4'),
+      clause5: document.getElementById('clause5'),
+      clause6: document.getElementById('clause6'),
+      signatureDateLine: document.getElementById('signatureDateLine'),
+      receiptText: document.getElementById('receiptText'),
+      idImageBlock: document.getElementById('idImageBlock'),
+      idImagePreview: document.getElementById('idImagePreview'),
+      agreementPage: document.getElementById('agreementPage'),
+      workCanvas: document.getElementById('workCanvas')
+    };
+
+    const state = {
+      originalFile: null,
+      resizedDataUrl: '',
+      resizedWidth: 0,
+      resizedHeight: 0,
+      ocrText: '',
+      ocrHkid: ''
+    };
+
+    function todayString() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function initDefaults() {
+      const today = todayString();
+      el.agreementDate.value = today;
+      el.loanDate.value = today;
+      el.receiptDate.value = today;
+      renderPreview();
+    }
+
+    function escapeText(value) {
+      return String(value ?? '').trim();
+    }
+
+    function formatDateZh(dateStr) {
+      if (!dateStr) return '_____年____月___日';
+      const [y, m, d] = dateStr.split('-');
+      if (!y || !m || !d) return dateStr;
+      return `${Number(y)} 年 ${Number(m)} 月 ${Number(d)} 日`;
+    }
+
+    function formatDateSlash(dateStr) {
+      if (!dateStr) return '_____/_____/_____';
+      return dateStr.replaceAll('-', '/');
+    }
+
+    function formatHKD(value) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return '_________________';
+      return `HK$${n.toLocaleString('en-HK', { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function fileSafeDate(dateStr) {
+      return dateStr ? dateStr.replaceAll('-', '') : todayString().replaceAll('-', '');
+    }
+
+    function validateForm() {
+      const missing = [];
+      if (!escapeText(el.borrowerName.value)) missing.push('借方姓名');
+      if (!escapeText(el.hkid.value)) missing.push('香港身份證號碼');
+      if (!escapeText(el.loanAmount.value)) missing.push('借款金額');
+      if (!escapeText(el.minRepayment.value)) missing.push('最低還款額');
+      if (!escapeText(el.agreementDate.value)) missing.push('協議日期');
+      if (!escapeText(el.loanDate.value)) missing.push('借款日期');
+      if (!escapeText(el.receiptDate.value)) missing.push('收款確認日期');
+      if (!escapeText(el.repaymentDay.value)) missing.push('每月還款日');
+
+      const repaymentDay = Number(el.repaymentDay.value);
+      if (escapeText(el.repaymentDay.value) && (!Number.isInteger(repaymentDay) || repaymentDay < 1 || repaymentDay > 31)) {
+        missing.push('每月還款日必須是 1 至 31');
+      }
+
+      return missing;
+    }
+
+    function renderPreview() {
+      const borrowerName = escapeText(el.borrowerName.value) || '_________________________';
+      const hkid = escapeText(el.hkid.value) || '_________________________';
+      const loanAmount = formatHKD(el.loanAmount.value);
+      const minRepayment = formatHKD(el.minRepayment.value);
+      const agreementDateZh = formatDateZh(el.agreementDate.value);
+      const loanDateZh = formatDateZh(el.loanDate.value);
+      const receiptDateZh = formatDateZh(el.receiptDate.value);
+      const repaymentDay = escapeText(el.repaymentDay.value) || '[  ]';
+
+      el.agreementIntro.textContent = `本協議於 ${agreementDateZh} 由以下雙方簽署：`;
+      el.lenderLine.textContent = `貸方 (Lender)：${LENDER_NAME} (以下簡稱「甲方」)`;
+      el.borrowerLine.textContent = `借方 (Borrower)：${borrowerName} (以下簡稱「乙方」)`;
+      el.hkidLine.textContent = `香港身份證號碼：${hkid}`;
+
+      el.clause1.textContent = `1. 借款金額：甲方同意借出，且乙方確認已向甲方借取港幣 ${loanAmount} 元正。`;
+      el.clause2.textContent = `2. 借款日期：${loanDateZh}。`;
+      el.clause3.textContent = '3. 還款方式：乙方承諾以分期付款方式償還上述全數款項。';
+      el.clause4.textContent = `4. 還款金額：每期還款金額不得少於港幣 ${minRepayment} 元正，直至所有欠款完全清還為止。`;
+      el.clause5.textContent = `5. 還款期限：乙方須於每月的第 ${repaymentDay} 號或之前，將還款交予甲方或存入甲方指定之賬戶。`;
+      el.clause6.textContent = '6. 法律責任：乙方保證所提供之身份證明文件真實有效。若乙方未能按時還款，甲方保留採取法律行動追討欠款及相關行政費用的權利。';
+      el.signatureDateLine.textContent = `(日期：${agreementDateZh})`;
+      el.receiptText.textContent = `本人 ${borrowerName}，茲證明已於 ${receiptDateZh} 收到由 ${LENDER_NAME} 支付之港幣 ${loanAmount} 元正。`;
+
+      el.receiptMetric.textContent = loanAmount;
+
+      if (state.resizedDataUrl) {
+        el.idImageBlock.style.display = 'inline-block';
+        el.idImagePreview.src = state.resizedDataUrl;
+      } else {
+        el.idImageBlock.style.display = 'none';
+        el.idImagePreview.removeAttribute('src');
+      }
+    }
+
+    async function readFileAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function loadImage(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = dataUrl;
+      });
+    }
+
+    async function resizeCurrentImage() {
+      if (!state.originalFile) {
+        setStatus(el.ocrStatus, '請先上傳身份證圖片。', 'error');
+        return;
+      }
+
+      setStatus(el.ocrStatus, '正在 resize 圖片...');
+
+      try {
+        const dataUrl = await readFileAsDataURL(state.originalFile);
+        const img = await loadImage(dataUrl);
+        const ratio = Math.min(1, MAX_IMAGE_WIDTH / img.width);
+        const targetWidth = Math.round(img.width * ratio);
+        const targetHeight = Math.round(img.height * ratio);
+        const canvas = el.workCanvas;
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, targetWidth, targetHeight);
+        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+        state.resizedDataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+        state.resizedWidth = targetWidth;
+        state.resizedHeight = targetHeight;
+        el.imgSizeMetric.textContent = `${targetWidth} × ${targetHeight}`;
+        setStatus(el.ocrStatus, '圖片 resize 完成。', 'success');
+        renderPreview();
+      } catch (error) {
+        console.error(error);
+        setStatus(el.ocrStatus, '圖片 resize 失敗，請重新上傳。', 'error');
+      }
+    }
+
+    function normalizeOcrText(text) {
+      return text
+        .replace(/[\u3000\s]+/g, ' ')
+        .replace(/[（）]/g, m => (m === '（' ? '(' : ')'))
+        .replace(/[OQ]/gi, '0')
+        .replace(/[^A-Za-z0-9()]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function extractHKID(rawText) {
+      const normalized = normalizeOcrText(rawText).toUpperCase();
+      const patterns = [
+        /\b([A-Z]{1,2}\d{6}\([0-9A]\))\b/g,
+        /\b([A-Z]{1,2}\d{6}[0-9A])\b/g
+      ];
+
+      for (const pattern of patterns) {
+        const match = pattern.exec(normalized);
+        if (match && match[1]) {
+          const value = match[1];
+          if (/\([0-9A]\)$/.test(value)) return value;
+          return `${value.slice(0, -1)}(${value.slice(-1)})`;
+        }
+      }
+
+      return '';
+    }
+
+    async function runOcr() {
+      if (!state.resizedDataUrl) {
+        if (state.originalFile) {
+          await resizeCurrentImage();
+        } else {
+          setStatus(el.ocrStatus, '請先上傳身份證圖片。', 'error');
+          return;
+        }
+      }
+
+      setStatus(el.ocrStatus, '正在進行 OCR，請稍候...');
+      el.ocrMetric.textContent = '辨識中';
+      el.ocrBtn.disabled = true;
+
+      try {
+        const result = await Tesseract.recognize(state.resizedDataUrl, 'eng', {
+          logger: info => {
+            if (info.status === 'recognizing text') {
+              const progress = Math.round((info.progress || 0) * 100);
+              setStatus(el.ocrStatus, `正在進行 OCR，請稍候... ${progress}%`);
+            }
+          }
+        });
+
+        state.ocrText = result.data.text || '';
+        state.ocrHkid = extractHKID(state.ocrText);
+
+        if (state.ocrHkid) {
+          el.hkid.value = state.ocrHkid;
+          el.ocrMetric.textContent = state.ocrHkid;
+          setStatus(el.ocrStatus, `OCR 完成，已識別身份證號碼：${state.ocrHkid}。請人工核對。`, 'success');
+        } else {
+          el.ocrMetric.textContent = '未成功識別';
+          setStatus(el.ocrStatus, 'OCR 已完成，但未能可靠識別香港身份證號碼。請手動輸入。', 'error');
+        }
+
+        renderPreview();
+      } catch (error) {
+        console.error(error);
+        el.ocrMetric.textContent = 'OCR 失敗';
+        setStatus(el.ocrStatus, 'OCR 失敗。請檢查圖片是否清晰，或改為手動輸入身份證號碼。', 'error');
+      } finally {
+        el.ocrBtn.disabled = false;
+      }
+    }
+
+    async function generatePdf() {
+      const errors = validateForm();
+      if (errors.length) {
+        setStatus(el.pdfStatus, '未能生成 PDF：\n- ' + errors.join('\n- '), 'error');
+        return;
+      }
+
+      setStatus(el.pdfStatus, '正在生成 PDF，請稍候...');
+      el.downloadPdfBtn.disabled = true;
+
+      try {
+        renderPreview();
+        const { jsPDF } = window.jspdf;
+        const canvas = await html2canvas(el.agreementPage, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          windowWidth: el.agreementPage.scrollWidth,
+          windowHeight: el.agreementPage.scrollHeight
+        });
+
+        const imgData = canvas.toDataURL('image/jpeg', 0.95);
+        const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+        const pageWidth = 210;
+        const pageHeight = 297;
+        const imgWidth = pageWidth;
+        const imgHeight = canvas.height * imgWidth / canvas.width;
+
+        let heightLeft = imgHeight;
+        let position = 0;
+        pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+
+        while (heightLeft > 0) {
+          position = heightLeft - imgHeight;
+          pdf.addPage();
+          pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+          heightLeft -= pageHeight;
+        }
+
+        const borrowerName = (escapeText(el.borrowerName.value) || 'Borrower').replace(/[\\/:*?"<>|]/g, '_');
+        const filename = `${DEFAULT_FILE_NAME}_${borrowerName}_${fileSafeDate(el.agreementDate.value)}.pdf`;
+        pdf.save(filename);
+        setStatus(el.pdfStatus, 'PDF 生成成功。', 'success');
+      } catch (error) {
+        console.error(error);
+        setStatus(el.pdfStatus, 'PDF 生成失敗。請檢查瀏覽器是否封鎖下載，或稍後再試。', 'error');
+      } finally {
+        el.downloadPdfBtn.disabled = false;
+      }
+    }
+
+    function setStatus(target, message, kind = '') {
+      target.textContent = message;
+      target.className = `status${kind ? ' ' + kind : ''}`;
+    }
+
+    el.idImage.addEventListener('change', async event => {
+      const file = event.target.files && event.target.files[0];
+      state.originalFile = file || null;
+      state.resizedDataUrl = '';
+      state.resizedWidth = 0;
+      state.resizedHeight = 0;
+      state.ocrText = '';
+      state.ocrHkid = '';
+      el.ocrMetric.textContent = '未執行';
+      el.imgSizeMetric.textContent = file ? '等待 resize' : '未上載';
+      setStatus(el.ocrStatus, file ? `已選擇圖片：${file.name}` : '');
+      renderPreview();
+
+      if (file) {
+        await resizeCurrentImage();
+      }
+    });
+
+    el.resizeBtn.addEventListener('click', resizeCurrentImage);
+    el.ocrBtn.addEventListener('click', runOcr);
+    el.downloadPdfBtn.addEventListener('click', generatePdf);
+
+    [
+      el.borrowerName,
+      el.hkid,
+      el.loanAmount,
+      el.minRepayment,
+      el.agreementDate,
+      el.loanDate,
+      el.receiptDate,
+      el.repaymentDay
+    ].forEach(input => {
+      input.addEventListener('input', renderPreview);
+      input.addEventListener('change', renderPreview);
+    });
+
+    initDefaults();
+  </script>
+</body>
+</html>
