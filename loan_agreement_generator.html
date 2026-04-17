@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>借貸協議生成器</title>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <style>
@@ -24,6 +25,7 @@
 
     body {
       margin: 0;
+      font-size: 14px;
       font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
@@ -55,14 +57,14 @@
     .panel-header h1,
     .panel-header h2 {
       margin: 0;
-      font-size: 28px;
+      font-size: 24px;
       line-height: 1.2;
     }
 
     .panel-header p {
       margin: 8px 0 0;
       color: var(--muted);
-      font-size: 14px;
+      font-size: 13px;
       line-height: 1.5;
     }
 
@@ -85,7 +87,7 @@
     .field.full { grid-column: 1 / -1; }
 
     label {
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 700;
     }
 
@@ -126,13 +128,6 @@
       background: #fafbfd;
     }
 
-    .upload-actions {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 12px;
-    }
-
     .btn {
       appearance: none;
       border: 0;
@@ -163,7 +158,7 @@
 
     .status {
       margin-top: 10px;
-      font-size: 13px;
+      font-size: 12px;
       line-height: 1.5;
       min-height: 20px;
       color: var(--muted);
@@ -172,6 +167,32 @@
 
     .status.error { color: var(--danger); }
     .status.success { color: #117a2d; }
+
+    .crop-workbench {
+      display: none;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    .crop-box {
+      max-height: 320px;
+      overflow: hidden;
+      background: #1f2937;
+      border-radius: 10px;
+    }
+
+    #crop-img {
+      display: block;
+      max-width: 100%;
+    }
+
+    .crop-btns {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
 
     .preview-wrap {
       padding: 20px;
@@ -194,20 +215,21 @@
       color: #111;
       padding: 58px 64px 70px;
       box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
-      font-size: 18px;
-      line-height: 1.85;
+      font-size: 15px;
+      line-height: 1.45;
       position: relative;
     }
 
     .agreement-title {
       text-align: center;
-      font-size: 30px;
+      font-size: 21px;
       font-weight: 700;
-      margin: 0 0 28px;
+      line-height: 1.25;
+      margin: 0 0 22px;
       letter-spacing: 1px;
     }
 
-    .paragraph { margin: 0 0 12px; }
+    .paragraph { margin: 0 0 8px; }
     .clause-title { font-weight: 700; }
     .sign-space { height: 34px; }
 
@@ -222,7 +244,7 @@
     }
 
     .ocr-image-title {
-      font-size: 16px;
+      font-size: 14px;
       font-weight: 700;
       margin-bottom: 8px;
     }
@@ -241,9 +263,9 @@
       margin: 16px 0;
     }
 
-    .ocr-grid {
+    .metrics-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
       margin-top: 12px;
     }
@@ -262,7 +284,7 @@
     }
 
     .metric .v {
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 700;
       word-break: break-word;
     }
@@ -279,7 +301,7 @@
 
     @media (max-width: 720px) {
       .form-grid,
-      .ocr-grid {
+      .metrics-grid {
         grid-template-columns: 1fr;
       }
 
@@ -295,7 +317,7 @@
     <section class="panel">
       <div class="panel-header">
         <h1>借貸協議生成器</h1>
-        <p>純前端版本。支援身份證圖片 resize、OCR 讀取香港身份證號碼、預覽及輸出 PDF。</p>
+        <p>純前端版本。支援身份證圖片裁切、縮圖、預覽及輸出 PDF。</p>
       </div>
       <div class="panel-body">
         <div class="form-grid">
@@ -303,12 +325,15 @@
             <label for="idImage">1. 上傳身份證圖片</label>
             <div class="upload-box">
               <input id="idImage" type="file" accept="image/*" />
-              <div class="hint">系統會先自動縮圖，再可選擇執行 OCR。建議上傳清晰、正面、無反光照片。</div>
-              <div class="upload-actions">
-                <button class="btn btn-secondary" id="resizeBtn" type="button">重新 Resize 圖片</button>
-                <button class="btn btn-secondary" id="ocrBtn" type="button">OCR 讀取身份證號碼</button>
+              <div class="hint">上傳後可先框選裁切範圍，再套用；唔使裁切可按「用原圖」。之後會自動縮圖（闊度上限 1200px）再放入協議。身份證號碼請手動輸入。</div>
+              <div id="crop-workbench" class="crop-workbench">
+                <div class="crop-box"><img id="crop-img" alt="" /></div>
+                <div class="crop-btns">
+                  <button class="btn btn-primary" id="cropApplyBtn" type="button">套用裁剪</button>
+                  <button class="btn btn-secondary" id="cropSkipBtn" type="button">用原圖（只縮圖）</button>
+                </div>
               </div>
-              <div class="status" id="ocrStatus"></div>
+              <div class="status" id="imageStatus"></div>
             </div>
           </div>
 
@@ -320,7 +345,7 @@
           <div class="field full">
             <label for="hkid">香港身份證號碼</label>
             <input id="hkid" type="text" placeholder="例如：A123456(7)" />
-            <div class="hint">OCR 會嘗試自動填入，但建議人工再核對。</div>
+            <div class="hint">請輸入完整號碼（含括號內校驗碼）。</div>
           </div>
 
           <div class="field">
@@ -361,14 +386,10 @@
 
         <div class="divider"></div>
 
-        <div class="ocr-grid">
+        <div class="metrics-grid">
           <div class="metric">
-            <div class="k">Resize 後尺寸</div>
+            <div class="k">縮圖後尺寸</div>
             <div class="v" id="imgSizeMetric">未上載</div>
-          </div>
-          <div class="metric">
-            <div class="k">OCR 結果</div>
-            <div class="v" id="ocrMetric">未執行</div>
           </div>
           <div class="metric">
             <div class="k">PDF 收款金額</div>
@@ -381,7 +402,7 @@
     <section class="panel">
       <div class="panel-header">
         <h2>文件預覽</h2>
-        <p>以下內容按你上載嘅借貸協議 template 結構生成，並會將身份證圖片放於身份證號碼下方、協議條款上方。fileciteturn0file0</p>
+        <p>以下內容按借貸協議 template 結構生成，並會將身份證圖片放於身份證號碼下方、協議條款上方。</p>
       </div>
       <div class="preview-wrap">
         <div class="preview-shell">
@@ -406,11 +427,8 @@
             <p class="paragraph" id="clause5"></p>
             <p class="paragraph" id="clause6"></p>
 
-            <div class="sign-space"></div>
             <p class="paragraph clause-title">簽署部分：</p>
-            <p class="paragraph">甲方 (貸方) 簽署：_________________________</p>
-            <p class="paragraph">(代表姓名：_____________________)</p>
-            <p class="paragraph">乙方 (借方) 簽署：_________________________</p>
+            <p class="paragraph">甲方 (貸方) 簽署：_________________________        乙方 (借方) 簽署：_________________________</p>
             <p class="paragraph" id="signatureDateLine"></p>
 
             <div class="sign-space"></div>
@@ -431,10 +449,14 @@
     const MAX_IMAGE_WIDTH = 1200;
     const JPEG_QUALITY = 0.86;
 
+    let cropper = null;
+
     const el = {
       idImage: document.getElementById('idImage'),
-      resizeBtn: document.getElementById('resizeBtn'),
-      ocrBtn: document.getElementById('ocrBtn'),
+      cropWorkbench: document.getElementById('crop-workbench'),
+      cropImg: document.getElementById('crop-img'),
+      cropApplyBtn: document.getElementById('cropApplyBtn'),
+      cropSkipBtn: document.getElementById('cropSkipBtn'),
       borrowerName: document.getElementById('borrowerName'),
       hkid: document.getElementById('hkid'),
       loanAmount: document.getElementById('loanAmount'),
@@ -444,10 +466,9 @@
       receiptDate: document.getElementById('receiptDate'),
       repaymentDay: document.getElementById('repaymentDay'),
       downloadPdfBtn: document.getElementById('downloadPdfBtn'),
-      ocrStatus: document.getElementById('ocrStatus'),
+      imageStatus: document.getElementById('imageStatus'),
       pdfStatus: document.getElementById('pdfStatus'),
       imgSizeMetric: document.getElementById('imgSizeMetric'),
-      ocrMetric: document.getElementById('ocrMetric'),
       receiptMetric: document.getElementById('receiptMetric'),
       agreementIntro: document.getElementById('agreementIntro'),
       lenderLine: document.getElementById('lenderLine'),
@@ -469,12 +490,36 @@
 
     const state = {
       originalFile: null,
+      pendingDataUrl: '',
       resizedDataUrl: '',
       resizedWidth: 0,
-      resizedHeight: 0,
-      ocrText: '',
-      ocrHkid: ''
+      resizedHeight: 0
     };
+
+    function destroyCropper() {
+      if (cropper) {
+        cropper.destroy();
+        cropper = null;
+      }
+    }
+
+    function hideCropWorkbench() {
+      destroyCropper();
+      el.cropWorkbench.style.display = 'none';
+      el.cropImg.removeAttribute('src');
+    }
+
+    function initCropperWhenReady() {
+      destroyCropper();
+      const start = () => {
+        cropper = new Cropper(el.cropImg, { viewMode: 1 });
+      };
+      if (el.cropImg.complete && el.cropImg.naturalWidth) start();
+      else el.cropImg.onload = () => {
+        el.cropImg.onload = null;
+        start();
+      };
+    }
 
     function todayString() {
       const d = new Date();
@@ -590,17 +635,16 @@
       });
     }
 
-    async function resizeCurrentImage() {
-      if (!state.originalFile) {
-        setStatus(el.ocrStatus, '請先上傳身份證圖片。', 'error');
+    async function finalizeIdImageFromDataUrl(sourceDataUrl) {
+      if (!sourceDataUrl) {
+        setStatus(el.imageStatus, '沒有可用圖片。', 'error');
         return;
       }
 
-      setStatus(el.ocrStatus, '正在 resize 圖片...');
+      setStatus(el.imageStatus, '正在縮圖…');
 
       try {
-        const dataUrl = await readFileAsDataURL(state.originalFile);
-        const img = await loadImage(dataUrl);
+        const img = await loadImage(sourceDataUrl);
         const ratio = Math.min(1, MAX_IMAGE_WIDTH / img.width);
         const targetWidth = Math.round(img.width * ratio);
         const targetHeight = Math.round(img.height * ratio);
@@ -614,86 +658,11 @@
         state.resizedWidth = targetWidth;
         state.resizedHeight = targetHeight;
         el.imgSizeMetric.textContent = `${targetWidth} × ${targetHeight}`;
-        setStatus(el.ocrStatus, '圖片 resize 完成。', 'success');
+        setStatus(el.imageStatus, '已套用圖片（含縮圖）。', 'success');
         renderPreview();
       } catch (error) {
         console.error(error);
-        setStatus(el.ocrStatus, '圖片 resize 失敗，請重新上傳。', 'error');
-      }
-    }
-
-    function normalizeOcrText(text) {
-      return text
-        .replace(/[\u3000\s]+/g, ' ')
-        .replace(/[（）]/g, m => (m === '（' ? '(' : ')'))
-        .replace(/[OQ]/gi, '0')
-        .replace(/[^A-Za-z0-9()]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
-
-    function extractHKID(rawText) {
-      const normalized = normalizeOcrText(rawText).toUpperCase();
-      const patterns = [
-        /\b([A-Z]{1,2}\d{6}\([0-9A]\))\b/g,
-        /\b([A-Z]{1,2}\d{6}[0-9A])\b/g
-      ];
-
-      for (const pattern of patterns) {
-        const match = pattern.exec(normalized);
-        if (match && match[1]) {
-          const value = match[1];
-          if (/\([0-9A]\)$/.test(value)) return value;
-          return `${value.slice(0, -1)}(${value.slice(-1)})`;
-        }
-      }
-
-      return '';
-    }
-
-    async function runOcr() {
-      if (!state.resizedDataUrl) {
-        if (state.originalFile) {
-          await resizeCurrentImage();
-        } else {
-          setStatus(el.ocrStatus, '請先上傳身份證圖片。', 'error');
-          return;
-        }
-      }
-
-      setStatus(el.ocrStatus, '正在進行 OCR，請稍候...');
-      el.ocrMetric.textContent = '辨識中';
-      el.ocrBtn.disabled = true;
-
-      try {
-        const result = await Tesseract.recognize(state.resizedDataUrl, 'eng', {
-          logger: info => {
-            if (info.status === 'recognizing text') {
-              const progress = Math.round((info.progress || 0) * 100);
-              setStatus(el.ocrStatus, `正在進行 OCR，請稍候... ${progress}%`);
-            }
-          }
-        });
-
-        state.ocrText = result.data.text || '';
-        state.ocrHkid = extractHKID(state.ocrText);
-
-        if (state.ocrHkid) {
-          el.hkid.value = state.ocrHkid;
-          el.ocrMetric.textContent = state.ocrHkid;
-          setStatus(el.ocrStatus, `OCR 完成，已識別身份證號碼：${state.ocrHkid}。請人工核對。`, 'success');
-        } else {
-          el.ocrMetric.textContent = '未成功識別';
-          setStatus(el.ocrStatus, 'OCR 已完成，但未能可靠識別香港身份證號碼。請手動輸入。', 'error');
-        }
-
-        renderPreview();
-      } catch (error) {
-        console.error(error);
-        el.ocrMetric.textContent = 'OCR 失敗';
-        setStatus(el.ocrStatus, 'OCR 失敗。請檢查圖片是否清晰，或改為手動輸入身份證號碼。', 'error');
-      } finally {
-        el.ocrBtn.disabled = false;
+        setStatus(el.imageStatus, '處理圖片失敗，請重新上傳。', 'error');
       }
     }
 
@@ -757,23 +726,54 @@
     el.idImage.addEventListener('change', async event => {
       const file = event.target.files && event.target.files[0];
       state.originalFile = file || null;
+      state.pendingDataUrl = '';
       state.resizedDataUrl = '';
       state.resizedWidth = 0;
       state.resizedHeight = 0;
-      state.ocrText = '';
-      state.ocrHkid = '';
-      el.ocrMetric.textContent = '未執行';
-      el.imgSizeMetric.textContent = file ? '等待 resize' : '未上載';
-      setStatus(el.ocrStatus, file ? `已選擇圖片：${file.name}` : '');
+      hideCropWorkbench();
+
+      if (!file) {
+        el.imgSizeMetric.textContent = '未上載';
+        setStatus(el.imageStatus, '');
+        renderPreview();
+        return;
+      }
+
+      el.imgSizeMetric.textContent = '請完成裁切或選用原圖';
+      setStatus(el.imageStatus, `已選擇：${file.name} — 請框選範圍後按「套用裁剪」，或按「用原圖」。`);
       renderPreview();
 
-      if (file) {
-        await resizeCurrentImage();
+      try {
+        state.pendingDataUrl = await readFileAsDataURL(file);
+        el.cropWorkbench.style.display = 'block';
+        el.cropImg.src = state.pendingDataUrl;
+        initCropperWhenReady();
+      } catch (error) {
+        console.error(error);
+        setStatus(el.imageStatus, '讀取圖片失敗。', 'error');
       }
     });
 
-    el.resizeBtn.addEventListener('click', resizeCurrentImage);
-    el.ocrBtn.addEventListener('click', runOcr);
+    el.cropApplyBtn.addEventListener('click', async () => {
+      if (!cropper) return;
+      try {
+        const cropped = cropper.getCroppedCanvas();
+        const dataUrl = cropped.toDataURL('image/jpeg', 0.92);
+        hideCropWorkbench();
+        await finalizeIdImageFromDataUrl(dataUrl);
+      } catch (error) {
+        console.error(error);
+        setStatus(el.imageStatus, '裁剪失敗，請重試。', 'error');
+      }
+    });
+
+    el.cropSkipBtn.addEventListener('click', async () => {
+      if (!state.pendingDataUrl) return;
+      const url = state.pendingDataUrl;
+      hideCropWorkbench();
+      await finalizeIdImageFromDataUrl(url);
+    });
+
     el.downloadPdfBtn.addEventListener('click', generatePdf);
 
     [
