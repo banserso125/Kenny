@@ -449,6 +449,30 @@
     const MAX_IMAGE_WIDTH = 1200;
     const JPEG_QUALITY = 0.86;
 
+    function isLikelyIOS() {
+      return /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+
+    function isLikelyMobile() {
+      return window.matchMedia('(max-width: 768px), (pointer: coarse)').matches;
+    }
+
+    /** 手機／iOS 上 pdf.save() 行為未必同電腦；用於成功後提示。 */
+    function pdfSaveFollowUpHint() {
+      if (isLikelyIOS()) {
+        return '\n\n提示：iPhone／iPad 多數會先開預覽，請按「分享」→「儲存到檔案」先至算正式存檔。';
+      }
+      if (isLikelyMobile() || /Android/i.test(navigator.userAgent)) {
+        return '\n\n提示：Android 多數會落到「下載」；若冇反應請睇瀏覽器選單入面嘅下載紀錄。';
+      }
+      return '';
+    }
+
+    function triggerPdfFileDownload(pdf, filename) {
+      pdf.save(filename);
+    }
+
     let cropper = null;
 
     const el = {
@@ -708,8 +732,8 @@
 
         const borrowerName = (escapeText(el.borrowerName.value) || 'Borrower').replace(/[\\/:*?"<>|]/g, '_');
         const filename = `${DEFAULT_FILE_NAME}_${borrowerName}_${fileSafeDate(el.agreementDate.value)}.pdf`;
-        pdf.save(filename);
-        setStatus(el.pdfStatus, 'PDF 生成成功。', 'success');
+        triggerPdfFileDownload(pdf, filename);
+        setStatus(el.pdfStatus, 'PDF 生成成功。' + pdfSaveFollowUpHint(), 'success');
       } catch (error) {
         console.error(error);
         setStatus(el.pdfStatus, 'PDF 生成失敗。請檢查瀏覽器是否封鎖下載，或稍後再試。', 'error');
